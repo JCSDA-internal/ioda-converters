@@ -315,7 +315,7 @@ def populate_obsValue(line, local_data):
     PRN, latitudeIPP = parse_station_and_latitude(PRNlatitudeIPP)
 
     # Convert IPP longitude from degrees West to degrees East
-    longitudeIPP = -longitudeIPP
+    longitudeIPP = -float(longitudeIPP)
 
     xECEFPositionGNSS = convert_ECEF_string(xECEFPositionGNSS)
     yECEFPositionGNSS = convert_ECEF_string(yECEFPositionGNSS)
