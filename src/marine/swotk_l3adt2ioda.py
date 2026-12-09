@@ -49,32 +49,33 @@ VarDims = {
     'adt': ['Location'],
 }
 
-#def downsample_1d_array(data, n_box=3):
-#    """Trims a 1D array and averages it by a given factor."""
-#    # Calculate a new size that divides evenly
-#    n_tot = data.shape[0]
-#    n_tot_new = (n_tot // n_box) * n_box
+# def downsample_1d_array(data, n_box=3):
+#     """Trims a 1D array and averages it by a given factor."""
+#     # Calculate a new size that divides evenly
+#     n_tot = data.shape[0]
+#     n_tot_new = (n_tot // n_box) * n_box
 #
-#    # Trim the array to the new size
-#    trimmed = data[:n_tot_new]
+#     # Trim the array to the new size
+#     trimmed = data[:n_tot_new]
 #
-#    # Reshape into a 2D grid and take the mean of each row
-#    # This automatically ignores masked values!
-#    reshaped = trimmed.reshape(-1, n_box)
-#    return reshaped.mean(axis=1)
+#     # Reshape into a 2D grid and take the mean of each row
+#     # This automatically ignores masked values!
+#     reshaped = trimmed.reshape(-1, n_box)
+#     return reshaped.mean(axis=1)
+
 
 # UPDATE this function's signature to use standard integer defaults instead of the globals
 def downsample_2d_array(data, nx_box=3, ny_box=3, method='mean', masked=False):
-# def downsample_2d_array(data, nx_box=nx_superob, ny_box=ny_superob, method='mean', masked=False):
+    # def downsample_2d_array(data, nx_box=nx_superob, ny_box=ny_superob, method='mean', masked=False):
     """Trims a 2D array and averages it by given factors."""
     # Calculate new sizes that divide evenly
     nx_tot, ny_tot = data.shape
     nx_tot_new = (nx_tot // nx_box) * nx_box
     ny_tot_new = (ny_tot // ny_box) * ny_box
-    
+
     # Trim the array
     trimmed = data[:nx_tot_new, :ny_tot_new]
-    
+
     if method == 'sample':
         return trimmed[nx_box//2::nx_box, ny_box//2::ny_box]
     else:
@@ -83,7 +84,7 @@ def downsample_2d_array(data, nx_box=3, ny_box=3, method='mean', masked=False):
             nx_tot_new // nx_box, nx_box,
             ny_tot_new // ny_box, ny_box
         )
-        
+
         # Average the blocks and return
         # Careful! .mean masks the mean over a fully-masked box
         # But the value being masked can change (from the fill value to 0)
@@ -96,28 +97,29 @@ def downsample_2d_array(data, nx_box=3, ny_box=3, method='mean', masked=False):
                 return reshaped.mean(axis=(1, 3))
             else:
                 # If averaging over non-masked pixels:
-                #return reshaped.mean(axis=(1, 3))
+                # return reshaped.mean(axis=(1, 3))
                 # If masking wherever any masked pixel is found:
                 averaged_data = reshaped.mean(axis=(1, 3))
                 strict_mask = reshaped.mask.any(axis=(1, 3))
-                return(np.ma.array(averaged_data.data, mask=strict_mask))
+                return np.ma.array(averaged_data.data, mask=strict_mask)
         elif method == 'max':
             if not masked:
                 return reshaped.max(axis=(1, 3))
             else:
                 # If averaging over non-masked pixels:
-                #return reshaped.max(axis=(1, 3))
+                # return reshaped.max(axis=(1, 3))
                 # If masking wherever any masked pixel is found:
                 max_data = reshaped.max(axis=(1, 3))
                 strict_mask = reshaped.mask.any(axis=(1, 3))
-                return(np.ma.array(max_data.data, mask=strict_mask))
+                return np.ma.array(max_data.data, mask=strict_mask)
+
 
 def weighted_std(ma):
     # 2D Gaussian-weighted standard deviation of masked array ma
 
     # Set up parameters
-    sigma_val = 50 # Standard deviation in pixels
-    distance = 32 # Desired cutoff distance in pixels
+    sigma_val = 50  # Standard deviation in pixels
+    distance = 32  # Desired cutoff distance in pixels
 
     # Calculate the matching truncation value
     truncate_val = distance / sigma_val
@@ -125,10 +127,10 @@ def weighted_std(ma):
     # Track missing data and boundaries using the MaskedArray's mask
     # In np.ma, True means masked/invalid. We want to extract the boolean mask first.
     bool_mask = np.ma.getmaskarray(ma)
-    
+
     # Create the weights array: Valid pixels = 1.0, Masked = 0.0
     weights = (~bool_mask).astype(float)
-    
+
     # Extract the raw data as a standard numpy array, filling masked values with 0.0
     # so they don't corrupt the convolution sum.
     data = ma.filled(0.0)
@@ -154,11 +156,12 @@ def weighted_std(ma):
 
     # 5. Convert back into a MaskedArray using the original boolean mask
     weighted_std_ma = np.ma.masked_array(std_dev, mask=bool_mask)
-    
+
     # Optional: mask out locations where there weren't enough valid adjacent points
     # weighted_std_ma.mask |= (sum_of_weights < 0.1)
 
-    return(weighted_std_ma)
+    return weighted_std_ma
+
 
 class swotk_l3adt2ioda(object):
     # Add the arguments to __init__
@@ -168,7 +171,7 @@ class swotk_l3adt2ioda(object):
         self.nx_superob = nx_superob
         self.ny_superob = ny_superob
         self.obserr_method = obserr_method
-        
+
         self.varDict = defaultdict(lambda: defaultdict(dict))
         self.outdata = defaultdict(lambda: DefaultOrderedDict(OrderedDict))
         self.var_mdata = defaultdict(lambda: DefaultOrderedDict(OrderedDict))
@@ -185,12 +188,12 @@ class swotk_l3adt2ioda(object):
         s = list(time_units)
         s[24] = "T"
         time_units = "".join(s)
-        num_pixels = ncd.dimensions['num_pixels'].size #// nx_superob # do the downsampling later
+        num_pixels = ncd.dimensions['num_pixels'].size  # // nx_superob # do the downsampling later
         self.time = np.zeros((len(time_var), num_pixels), dtype=np.int64)
-        #for t in range(len(time_var)): # inefficient
-        #    for n in range(num_pixels):
-        #        self.time[t, n] = np.round(time_var[t])
-        self.time[:] = time_var[:][:, np.newaxis] # more efficient
+        # for t in range(len(time_var)): # inefficient
+        #     for n in range(num_pixels):
+        #         self.time[t, n] = np.round(time_var[t])
+        self.time[:] = time_var[:][:, np.newaxis]  # more efficient
 
         # Estimate ADT
         # [:] converts from netCDF4._netCDF4.Variable to numpy.ma.core.MaskedArray
@@ -233,8 +236,8 @@ class swotk_l3adt2ioda(object):
             y = np.sin(lons_rad)
             mean_x = downsample_2d_array(x, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
             mean_y = downsample_2d_array(y, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
-            # Convert the mean vectors back to degrees            
-            with np.errstate(invalid='ignore'): 
+            # Convert the mean vectors back to degrees
+            with np.errstate(invalid='ignore'):
                 mean_lon_rad = np.arctan2(mean_y, mean_x)
             mean_lon_deg = np.rad2deg(mean_lon_rad)
             # Ensure the result falls within the [0, 360) range
@@ -258,14 +261,14 @@ class swotk_l3adt2ioda(object):
         ncd.close()
 
         # I think this step becomes unnecessary with .compressed() since it also removes mask
-        #adt = np.where(self.ssha == Fillvalue, Fillvalue, self.ssha + self.mdt)
+        # adt = np.where(self.ssha == Fillvalue, Fillvalue, self.ssha + self.mdt)
         # DSR: I changed the above line because I believe it was not working as intended
-        # self.ssha is a masked array 
+        # self.ssha is a masked array
         # Apparently np.where() not built for masked arrays, so it looks for fill values in the unmasked parts
         # They are all masked, so the condition is never met
         # So if the fill values under the mask were changed (e.g. by downsampling), they are not restored
-        #adt = self.ssha + self.mdt
-        #adt = adt.filled(Fillvalue) 
+        # adt = self.ssha + self.mdt
+        # adt = adt.filled(Fillvalue)
 
         # Set up variable names for IODA
         iodavar = 'absoluteDynamicTopography'
@@ -284,13 +287,14 @@ class swotk_l3adt2ioda(object):
         self.var_mdata[('latitude', 'MetaData')]['units'] = "degrees_north"
         self.outdata[('longitude', 'MetaData')] = self.lons.astype('float32')
         self.var_mdata[('longitude', 'MetaData')]['units'] = "degrees_east"
-        self.outdata[self.varDict[iodavar]['valKey']] = adt.astype('float32') # started as int anyway  -DSR
+        self.outdata[self.varDict[iodavar]['valKey']] = adt.astype('float32')  # started as int anyway  -DSR
         # No uncertainty values so setting error to 1 cm
-        self.outdata[self.varDict[iodavar]['errKey']] = adt_err.astype('float32')#0.01*np.ones(np.shape(self.lons)).astype('float32') # started as int anyway  -DSR
+        self.outdata[self.varDict[iodavar]['errKey']] = adt_err.astype('float32')
+        # 0.01*np.ones(np.shape(self.lons)).astype('float32') # started as int anyway  -DSR
         self.outdata[self.varDict[iodavar]['qcKey']] = self.qcflag.astype('int32')
 
         DimDict['Location'] = len(adt)
-        
+
 
 def main():
 
@@ -311,7 +315,7 @@ def main():
         help="path of IODA output file",
         type=str, required=True)
 
-    #parser.add_argument(
+    # parser.add_argument(
     #    '--thin', action="store_true",
     #    help="Data will not be super-obbed (thinned) unless --thin is present")
     # UPDATED: Changed to --no-thin and action="store_false"
@@ -337,15 +341,15 @@ def main():
         " cross-track parabola with no along-track variability"
         " (default: %(default)s).",
         type=str, default='weighted_std')
-    
+
     args = parser.parse_args()
 
     # Read in the ADT data
     adt = swotk_l3adt2ioda(
-        args.input, 
-        superOb=args.thin, 
-        nx_superob=args.thinx, 
-        ny_superob=args.thiny, 
+        args.input,
+        superOb=args.thin,
+        nx_superob=args.thinx,
+        ny_superob=args.thiny,
         obserr_method=args.obserr
     )
 
@@ -355,6 +359,6 @@ def main():
     # Write everything out
     writer.BuildIoda(adt.outdata, VarDims, adt.var_mdata, AttrData)
 
+
 if __name__ == '__main__':
     main()
-
