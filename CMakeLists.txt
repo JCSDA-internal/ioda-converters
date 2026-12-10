@@ -10,7 +10,7 @@
 cmake_minimum_required( VERSION 3.23 )
 
 
-project( iodaconv VERSION 1.0.0 LANGUAGES CXX Fortran )
+project( iodaconv VERSION 1.1.0 LANGUAGES CXX Fortran )
 list( APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake )
 
 find_package( ecbuild 3 REQUIRED )
@@ -44,7 +44,7 @@ set(Python3_FIND_FRAMEWORK "LAST")
 find_package( Python3 REQUIRED COMPONENTS Interpreter Development)
 
 set(pyver python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR})
-set(PYDIR ${pyver}/pyiodaconv)
+set(PYDIR ${pyver}/site-packages/pyiodaconv)
 
 # Location of installed python iodaconv libraries
 set( PYIODACONV_BUILD_LIBDIR   ${CMAKE_BINARY_DIR}/lib/${PYDIR} )
