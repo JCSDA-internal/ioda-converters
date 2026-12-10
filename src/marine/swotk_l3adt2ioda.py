@@ -6,7 +6,7 @@
 # This software is licensed under the terms of the Apache Licence Version 2.0
 # which can be obtained at http://www.apache.org/licenses/LICENSE-2.0.
 #
-# This file has been modified for NASA GMAO by David Russell on Sep 30, 2026
+# This file has been modified for NASA GMAO by David Russell on Dec 10, 2026
 # It was modified to work on AVISO L3 KaRIn data instead of PODAAC L2 KaRIn/nadir data
 # It also builds in optional super-obbing to a grid and obs error assignment
 
@@ -126,9 +126,9 @@ def weighted_std(ma):
 
 
 class swotk_l3adt2ioda(object):
-    def __init__(self, filename, superOb=False, nx_superob=3, ny_superob=3, obserr_method='weighted_std'):
+    def __init__(self, filename, super_ob=False, nx_superob=3, ny_superob=3, obserr_method='weighted_std'):
         self.filename = filename
-        self.superOb = superOb
+        self.super_ob = super_ob
         self.nx_superob = nx_superob
         self.ny_superob = ny_superob
         self.obserr_method = obserr_method
@@ -139,80 +139,78 @@ class swotk_l3adt2ioda(object):
         self._read()
 
     def _read(self):
-        ncd = nc.Dataset(self.filename, 'r')
+        with nc.Dataset(self.filename, 'r') as ncd:
 
-        # Chop off milliseconds, set units
-        # Time downsampling is postponed until after expansion to 2D
-        time_var = ncd.variables['time']
-        time_units = time_var.units[:-2] + "Z"
-        s = list(time_units)
-        s[24] = "T"
-        time_units = "".join(s)
-        num_pixels = ncd.dimensions['num_pixels'].size
-        self.time = np.zeros((len(time_var), num_pixels), dtype=np.int64)
-        self.time[:] = time_var[:][:, np.newaxis]
+            # Chop off milliseconds, set units
+            # Time downsampling is postponed until after expansion to 2D
+            time_var = ncd.variables['time']
+            time_units = time_var.units[:-2] + "Z"
+            s = list(time_units)
+            s[24] = "T"
+            time_units = "".join(s)
+            num_pixels = ncd.dimensions['num_pixels'].size
+            self.time = np.zeros((len(time_var), num_pixels), dtype=np.int64)
+            self.time[:] = time_var[:][:, np.newaxis]
 
-        # Estimate ADT
-        # [:] converts from netCDF4._netCDF4.Variable to numpy.ma.core.MaskedArray
-        self.mdt = ncd.variables['mdt'][:]
-        self.ssha = ncd.variables['ssha_filtered'][:]
-        adt = self.mdt + self.ssha
+            # Estimate ADT
+            # [:] converts from netCDF4._netCDF4.Variable to numpy.ma.core.MaskedArray
+            self.mdt = ncd.variables['mdt'][:]
+            self.ssha = ncd.variables['ssha_filtered'][:]
+            adt = self.mdt + self.ssha
 
-        # Assign observation error
-        if self.obserr_method.casefold() == 'parabolic':
-            x = np.linspace(-68, 68, 69)
-            inst_err = np.square(np.minimum(np.abs(x-34), np.abs(x+34)))*0.01/576 + 0.02
-            adt_err = np.zeros((len(time_var), num_pixels))
-            adt_err[:] = inst_err[:][np.newaxis, :]
-        elif self.obserr_method.casefold() == 'weighted_std':
-            adt_err = weighted_std(adt)
-            adt_err = adt_err.clip(min=0.1)
-            adt_err = adt_err + 0.1*(np.array(ncd.variables['latitude'])/90)**4  # high-latitude inflation
-            adt_err = 0.2*adt_err  # scaling for consistency with GMAO nadir
+            # Assign observation error
+            if self.obserr_method.casefold() == 'parabolic':
+                x = np.linspace(-68, 68, 69)
+                inst_err = np.square(np.minimum(np.abs(x-34), np.abs(x+34)))*0.01/576 + 0.02
+                adt_err = np.zeros((len(time_var), num_pixels))
+                adt_err[:] = inst_err[:][np.newaxis, :]
+            elif self.obserr_method.casefold() == 'weighted_std':
+                adt_err = weighted_std(adt)
+                adt_err = adt_err.clip(min=0.1)
+                adt_err = adt_err + 0.1*(np.array(ncd.variables['latitude'])/90)**4  # high-latitude inflation
+                adt_err = 0.2*adt_err  # scaling for consistency with GMAO nadir
+            else:
+                raise ValueError(f"Unknown observation error method: {self.obserr_method}")
 
-        # Mask other variables according to ADT
-        mask2d = np.ma.getmaskarray(adt)
-        adt_err = np.ma.masked_array(adt_err, mask=mask2d)
-        self.lons = np.ma.masked_array(ncd.variables['longitude'][:], mask=mask2d)
-        self.lats = np.ma.masked_array(ncd.variables['latitude'][:], mask=mask2d)
-        self.qcflag = np.ma.masked_array(ncd.variables['quality_flag'][:], mask=mask2d)
-        self.time = np.ma.masked_array(self.time, mask=mask2d)
+            # Mask other variables according to ADT
+            mask2d = np.ma.getmaskarray(adt)
+            adt_err = np.ma.masked_array(adt_err, mask=mask2d)
+            self.lons = np.ma.masked_array(ncd.variables['longitude'][:], mask=mask2d)
+            self.lats = np.ma.masked_array(ncd.variables['latitude'][:], mask=mask2d)
+            self.qcflag = np.ma.masked_array(ncd.variables['quality_flag'][:], mask=mask2d)
+            self.time = np.ma.masked_array(self.time, mask=mask2d)
 
-        # Super-ob (thin and average) data
-        if self.superOb:
-            adt = downsample_2d_array(adt, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
-            adt_err = downsample_2d_array(adt_err, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
-            self.lats = downsample_2d_array(self.lats, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
-            self.qcflag = downsample_2d_array(self.qcflag, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True, method='max')
-            self.time = downsample_2d_array(self.time, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True, method='max')
+            # Super-ob (thin and average) data
+            if self.super_ob:
+                adt = downsample_2d_array(adt, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
+                adt_err = downsample_2d_array(adt_err, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
+                self.lats = downsample_2d_array(self.lats, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
+                self.qcflag = downsample_2d_array(self.qcflag, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True, method='max')
+                self.time = downsample_2d_array(self.time, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True, method='max')
 
-            # Handle 0-360 problem properly for longitude (map to unit circle before averaging)
-            lons_rad = np.deg2rad(self.lons)
-            x = np.cos(lons_rad)
-            y = np.sin(lons_rad)
-            mean_x = downsample_2d_array(x, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
-            mean_y = downsample_2d_array(y, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
-            with np.errstate(invalid='ignore'):
-                mean_lon_rad = np.arctan2(mean_y, mean_x)
-            mean_lon_deg = np.rad2deg(mean_lon_rad)
-            self.lons = mean_lon_deg % 360  # final range: [0, 360)
+                # Handle 0-360 problem properly for longitude (map to unit circle before averaging)
+                lons_rad = np.deg2rad(self.lons)
+                x = np.cos(lons_rad)
+                y = np.sin(lons_rad)
+                mean_x = downsample_2d_array(x, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
+                mean_y = downsample_2d_array(y, nx_box=self.nx_superob, ny_box=self.ny_superob, masked=True)
+                with np.errstate(invalid='ignore'):
+                    mean_lon_rad = np.arctan2(mean_y, mean_x)
+                mean_lon_deg = np.rad2deg(mean_lon_rad)
+                self.lons = mean_lon_deg % 360  # final range: [0, 360)
 
-        # Flatten, drop masked values
-        adt = adt.compressed()
-        adt_err = adt_err.compressed()
-        self.lons = self.lons.compressed()
-        self.lats = self.lats.compressed()
-        self.qcflag = self.qcflag.compressed()
-        self.time = self.time.compressed()
+            # Flatten, drop masked values
+            adt = adt.compressed()
+            adt_err = adt_err.compressed()
+            self.lons = self.lons.compressed()
+            self.lats = self.lats.compressed()
+            self.qcflag = self.qcflag.compressed()
+            self.time = self.time.compressed()
 
-        Fillvalue = ncd.variables['ssha_filtered']._FillValue
-        units = ncd.variables['ssha_filtered'].units
-        scale_factor = ncd.variables['ssha_filtered'].scale_factor
-        err_Fillvalue = ncd.variables['mdt']._FillValue
-        err_units = ncd.variables['mdt'].units
-        err_scale_factor = ncd.variables['mdt'].scale_factor
-
-        ncd.close()
+            Fillvalue = ncd.variables['ssha_filtered']._FillValue
+            units = ncd.variables['ssha_filtered'].units
+            err_Fillvalue = ncd.variables['mdt']._FillValue
+            err_units = ncd.variables['mdt'].units
 
         # Set up variable names for IODA
         iodavar = 'absoluteDynamicTopography'
@@ -285,7 +283,7 @@ def main():
     # Read in ADT data
     adt = swotk_l3adt2ioda(
         args.input,
-        superOb=args.thin,
+        super_ob=args.thin,
         nx_superob=args.thinx,
         ny_superob=args.thiny,
         obserr_method=args.obserr
