@@ -37,6 +37,7 @@ type datalink_radiance
    integer(i_kind)           :: inst_idx   ! index of inst in inst_list
    integer(i_kind)           :: landsea
    integer(i_kind)           :: scanpos
+   integer(i_kind)           :: fovn       ! CrIS field of view number 1-9 within a field of regard
    integer(i_kind)           :: scanline
    real(r_kind)              :: satzen
    real(r_kind)              :: satazi
@@ -944,7 +945,7 @@ subroutine read_cris (filename, filedate)
          if ( infodat(6)  < r8bfms ) rlink % solazi  = infodat(6)        ! SOLAZI solar azimuth (degree true)
          if ( infodat(7)  < r8bfms ) rlink % scanline = nint(infodat(7)) ! SLNM scan line number
          if ( infodat(8)  < r8bfms ) rlink % scanpos = nint(infodat(8))  ! FORN field of regard number 1-30
-         !if ( infodat(9)  < r8bfms ) rlink % scanpos = nint(infodat(9))  ! FOVN field of view number 1-9
+         if ( infodat(9)  < r8bfms ) rlink % fovn    = nint(infodat(9))  ! FOVN field of view number 1-9
          if ( infodat(10) < r8bfms ) rlink % elv = infodat(10)           ! HMSL height or altitude (eg. 836410.0 m)
 
          chan_loop: do i = 1, nchan
@@ -1156,7 +1157,8 @@ subroutine sort_obs_radiance(filedate, nfgat)
             else if ( trim(name_sen_info(i)) == 'solar_azimuth_angle' ) then
                xdata(ityp,itim)%xseninfo_float(iloc(ityp,itim),i) = rlink%solazi
             else if ( trim(name_sen_info(i)) == 'sensor_view_angle' ) then
-               call calc_sensor_view_angle(trim(rlink%inst), rlink%scanpos, xdata(ityp,itim)%xseninfo_float(iloc(ityp,itim),i))
+               call calc_sensor_view_angle(trim(rlink%inst), rlink%scanpos, xdata(ityp,itim)%xseninfo_float(iloc(ityp,itim),i), &
+                                           rlink%fovn)
             end if
 !         else if ( type_sen_info(i) == nf90_int ) then
 !         else if ( type_sen_info(i) == nf90_char ) then
@@ -1236,6 +1238,7 @@ subroutine fill_datalink (datalink, rfill, ifill)
    datalink % satid    = ifill
    datalink % instid   = ifill
    datalink % scanpos  = rfill
+   datalink % fovn     = ifill
    datalink % landsea  = rfill
    datalink % satzen   = rfill
    datalink % satazi   = rfill
@@ -1251,15 +1254,26 @@ subroutine fill_datalink (datalink, rfill, ifill)
 
 end subroutine fill_datalink
 
-subroutine calc_sensor_view_angle(name_inst, ifov, view_angle)
+subroutine calc_sensor_view_angle(name_inst, ifov, view_angle, fovn)
 
 ! calculate sensor view angle from given scan position (field of view number)
+! IASI and CrIS follow GSI (read_iasi.f90, read_cris.f90) and bufr-query (SensorScanAngleVariable.cpp)
 
    implicit none
 
    character(len=*), intent(in)  :: name_inst  ! instrument name eg. amsua_n15
-   integer(i_kind),  intent(in)  :: ifov       ! field of view number
+   integer(i_kind),  intent(in)  :: ifov       ! field of view number (IASI: FOVN 1-120; CrIS: FORN 1-30)
    real(r_kind),     intent(out) :: view_angle ! sensor view angle
+   integer(i_kind),  intent(in), optional :: fovn ! CrIS field of view number 1-9 within a field of regard
+
+   real(r_kind), parameter :: deg2rad = 3.14159265358979_r_kind/180.0_r_kind
+   ! CrIS: distance (radians) and direction (radians, reference FOR=1) of each FOV from the FOR centre
+   real(r_kind), parameter :: cris_fov_dist(9) = (/ 2.71510e-2_r_kind, 1.91986e-2_r_kind, 2.71510e-2_r_kind, &
+                                                    1.91986e-2_r_kind, 0.0_r_kind,        1.91986e-2_r_kind, &
+                                                    2.71510e-2_r_kind, 1.91986e-2_r_kind, 2.71510e-2_r_kind /)
+   real(r_kind), parameter :: cris_fov_ang(9)  = (/ 4.77057_r_kind, 3.98517_r_kind, 3.19977_r_kind, &
+                                                    5.55597_r_kind, 0.0_r_kind,     2.41437_r_kind, &
+                                                    0.05818_r_kind, 0.84358_r_kind, 1.62897_r_kind /)
 
    integer(i_kind) :: idx
    real(r_kind)    :: start, step
@@ -1281,11 +1295,31 @@ subroutine calc_sensor_view_angle(name_inst, ifov, view_angle)
          start  = -52.725_r_kind
          step   = 1.11_r_kind
       case ( 'iasi' )
-         start  = -50.0_r_kind
-         step   = 5.0_r_kind/6.0_r_kind
+         ! 30 fields of regard 3.334 deg apart, each a 2x2 block of pixels (FOVN 4k+1 ... 4k+4);
+         ! pixels (FOVN-1)/2+1 odd/even are 0.625 deg right/left of the field-of-regard centre
+         if ( ifov < 1 .or. ifov > 120 ) return
+         start  = -48.33_r_kind
+         step   = 3.334_r_kind
+         view_angle = start + float((ifov-1)/4) * step
+         if ( mod((ifov-1)/2+1, 2) == 1 ) then
+            view_angle = view_angle + 0.625_r_kind
+         else
+            view_angle = view_angle - 0.625_r_kind
+         end if
+         return
       case ( 'cris' )
-         start  = -51.615_r_kind
-         step   = 3.33_r_kind
+         ! 30 fields of regard 3.3331 deg apart, each a 3x3 block of FOVs; add the FOV offset if FOVN is known
+         if ( ifov < 1 .or. ifov > 30 ) return
+         start  = -48.33_r_kind
+         step   = 3.3331_r_kind
+         view_angle = start + float(ifov-1) * step
+         if ( present(fovn) ) then
+            if ( fovn >= 1 .and. fovn <= 9 ) then
+               view_angle = view_angle + cris_fov_dist(fovn) * &
+                            sin(cris_fov_ang(fovn) - float(ifov-1)*step*deg2rad) / deg2rad
+            end if
+         end if
+         return
       case default
          return
    end select
