@@ -319,5 +319,5 @@ while dt<=dt1:
         print('Saving data for '+dt.strftime("%Y%m%d"))
         #np.save('../data/meteor/'+sta+'/'+sta[:3]+dt.strftime("%Y%m%d"),(u,v,u_err,v_err,pts))
 #       np.save('data/meteor/'+sta+'/'+sta[:3]+dt.strftime("%Y%m%d"),(u,v,pts))
-        write_winds_text(sta[:3]+dt.strftime("%Y%m%d")+".txt", yr, mo, da, hr, height, u, v, u_err, v_err)
+        write_winds_text(sta[:3]+"_"+dt.strftime("%Y%m%d")+".txt", yr, mo, da, hr, height, u, v, u_err, v_err)
     dt+=datetime.timedelta(days=1)

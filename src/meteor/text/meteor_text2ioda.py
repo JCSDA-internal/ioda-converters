@@ -12,7 +12,7 @@ import os
 import glob
 
 
-def read_file(filename,time_window):
+def read_file(filename,station_filename,time_window):
     custom_names = ['Year', 'Month', 'Day', 'Hour', 'Altitude', 'Zonal_wind', 'zw_error', 'Merid_wind', 'mw_error']
 #                ctr      id     name    datestr     lat      latns
     colspecs = [(0, 4), (5, 8), (9, 18), (19, 32), (33, 36), (36, 37),
@@ -27,7 +27,7 @@ def read_file(filename,time_window):
     YYYYMOe = end_date[0:4]+end_date[5:7]
     print(YYYYMOe)
     # load station file information
-    station_filename = (filename+'/Station_LatLon.txt')
+#   station_filename = (filename+'/Station_LatLon.txt')
 #   station_filename = ('Station_LatLon.txt')
     stnInfo = pd.read_table(station_filename,skiprows=1,delimiter=',',names=['StationID','lat','lon'])
 
@@ -101,7 +101,8 @@ def read_file(filename,time_window):
 
 def create_output(data, output_name): # maynot need file
    
-    float_missing_value = nc.default_fillvals['f4']
+    float_missing_value  = nc.default_fillvals['f4']
+    int_missing_value    = nc.default_fillvals['i4']
 #
     # Use start date to
    
@@ -115,17 +116,49 @@ def create_output(data, output_name): # maynot need file
 #   print(stid_arr)
 
 
+    # Zonal wind
     zw = data.Zonal_wind
-    zw_err = data.zw_error
+    zw_err = abs(data.zw_error)
 
+    # Creat QC flag array of the same size as the data
+    zw_qc = np.zeros_like(zw, dtype=np.int32)
+
+    # set qc flag to 0 (good) or 10 (missing) wherever the ObsValue are missing
+    zw_qc[zw >=  9999.0] = 10
+
+    # Replace 9999 with missing flag
+    zww = zw.copy()
+    zww[zw >=  9999.0] = float_missing_value
+
+    zww_err = zw_err.copy()
+    zww_err[zw_err >=  9999.0] = float_missing_value
+
+
+    # Meditional  wind
     mw = data.Merid_wind
-    mw_err = data.mw_error
+    mw_err = abs(data.mw_error)
+
+    # Creat QC flag array of the same size as the data
+    mw_qc = np.zeros_like(mw, dtype=np.int32)
+
+    # set qc flag to 0 (good) or 10 (missing) wherever the ObsValue are missing
+    mw_qc[mw >=  9999.0] = 10
+
+    # Replace 9999 with missing flag
+    mww = mw.copy()
+    mww[mw >=  9999.0] = float_missing_value
+
+    mww_err = mw_err.copy()
+    mww_err[mw_err >=  9999.0] = float_missing_value
 
     alt = data.Altitude
 
     nlocs=len(alt)
     if nlocs > 0:
         dims = {'Location': nlocs}
+
+    # altitude is in km
+    alt = alt
 
     # KEEP
     epoch = datetime.fromisoformat("1970-01-01T00:00:00Z")
@@ -142,15 +175,16 @@ def create_output(data, output_name): # maynot need file
        
 
     obsspace = ioda_ospace.ObsSpace(output_name, mode='w', dim_dict=dims)
+
+# MetaData
     obsspace.create_var('MetaData/dateTime', dtype='int64') \
         .write_attr('units', 'seconds since 1970-01-01T00:00:00Z') \
         .write_attr('long_name', 'dateTime') \
         .write_data(sec_since_epoch)
-    obsspace.create_var('MetaData/Altitude', dtype=np.float32) \
+    obsspace.create_var('MetaData/height', dtype=np.float32) \
         .write_attr('units', 'km') \
-        .write_attr('long_name', 'Altitude') \
+        .write_attr('long_name', 'height') \
         .write_data(alt)
-   
     obsspace.create_var('MetaData/latitude', dtype=np.float32) \
         .write_attr('units', 'degrees_north') \
         .write_attr('valid_range', np.array([-90, 90], dtype=np.float32)) \
@@ -161,49 +195,61 @@ def create_output(data, output_name): # maynot need file
         .write_attr('valid_range', np.array([-180, 180], dtype=np.float32)) \
         .write_attr('long_name', 'Longitude') \
         .write_data(lonarr) # should this be array?
-   
     obsspace.create_var('MetaData/stationIdentification',dtype=stid_arr.dtype) \
         .write_attr('long_name', 'stationIdentification') \
         .write_data(stid_arr)
    
-# obsvalue
+# ObsValue
     obsspace.create_var('ObsValue/windEastward', dtype=np.float32) \
         .write_attr('units', 'm/s') \
         .write_attr('valid_range', np.array([-200, 200], dtype=np.float32)) \
         .write_attr('long_name', 'ObsValue') \
         .write_attr('coordinates', 'longitude latitude') \
-        .write_data(zw)
+        .write_data(zww)
     obsspace.create_var('ObsValue/windNorthward', dtype=np.float32) \
         .write_attr('units', 'm/s') \
         .write_attr('valid_range', np.array([-200, 200], dtype=np.float32)) \
         .write_attr('long_name', 'ObsValue') \
         .write_attr('coordinates', 'longitude latitude') \
-        .write_data(mw)
+        .write_data(mww)
 
 # ObsError: initial error values loaded from the input ioda file
     obsspace.create_var('ObsError/windEastward', dtype=np.float32) \
         .write_attr('units', 'm/s') \
         .write_attr('long_name', 'ObsError') \
         .write_attr('coordinates', 'longitude latitude') \
-        .write_data(zw_err)
+        .write_data(zww_err)
     obsspace.create_var('ObsError/windNorthward', dtype=np.float32) \
         .write_attr('units', 'm/s') \
         .write_attr('long_name', 'ObsError') \
         .write_attr('coordinates', 'longitude latitude') \
-        .write_data(mw_err)
+        .write_data(mww_err)
    
+# ObsValue
+    obsspace.create_var('PreQC/windEastward', dtype=np.int32) \
+        .write_attr('units', 'none') \
+        .write_attr('valid_range', np.array([0, 34], dtype=np.int32)) \
+        .write_attr('long_name', 'ObsValue') \
+        .write_attr('coordinates', 'longitude latitude') \
+        .write_data(zw_qc)
+    obsspace.create_var('PreQC/windNorthward', dtype=np.int32) \
+        .write_attr('units', 'none') \
+        .write_attr('valid_range', np.array([0, 34], dtype=np.int32)) \
+        .write_attr('long_name', 'PreQC') \
+        .write_attr('coordinates', 'longitude latitude') \
+        .write_data(mw_qc)
 
 def main():
 
-    desc = "Reads a tcvitals (tropical storm center data) file and converts into IODA format"
-    parser = argparse.ArgumentParser(description=desc)
+    desc = "Reads meteor winds text files and converts into IODA format,eg:\n\npython3 meteor_text2ioda.py -d text -s text/Station_LatLon.txt -sdt 2021-08-06T03:00:00 -edt 2021-08-06T09:00:00 -o meteor_winds_20210806.nc4"
+    parser = argparse.ArgumentParser(description=desc,formatter_class=argparse.RawDescriptionHelpFormatter)
 ## INPUT
     parser.add_argument(
-        '-d', '--data_input', help='Input the directory where station folders are stored',
+        '-d', '--data_input', help='Input the directory where text files (ordered by station) are stored',
         type=str, required=True, default=None)
-#    parser.add_argument(
-#        '-s', '--station_input', help='Input MRD  station text file',
-#        type=str, required=True, default=None)
+    parser.add_argument(
+         '-s', '--station_input', help='Path top the station text file',
+         type=str, required=True, default=None)
     parser.add_argument(
         '-sdt', '--start_input', help='Input the start datetime for time window. Use format yyyy-MM-ddTHH:mm:ss',
         type=str, required=True, default=None)
@@ -212,7 +258,7 @@ def main():
         type=str, required=True, default=None)
 ## OUTPUT
     parser.add_argument(
-        '-o', '--output', help='Output MRD ioda nc4 file',
+        '-o', '--output', help='Output ioda nc4 file',
         type=str, required=True, default=None)
     # ingest initial date from input
 
@@ -226,7 +272,7 @@ def main():
     time_window = [start_date,end_date]
 
     print(f"data_input = {args.data_input}")
-    data = read_file(args.data_input,time_window)
+    data = read_file(args.data_input,args.station_input,time_window)
 
     #stn_info = args.station_input
     create_output(data,args.output)
