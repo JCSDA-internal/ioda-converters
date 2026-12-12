@@ -85,13 +85,29 @@ def main(args):
 #           else:
 #               obs_data = file_obs_data
 
+    # pressure is Pressure-dimension metadata (not per-Location).
+    # concat_obs_dict appends every key, which would duplicate the pressure levels
+    # and leave DimDict['Pressure'] inconsistent with ozoneProfile.
+    pressure_key = ('pressure', metaDataName)
+
     for afile in input_files:
         file_obs_data = get_data_from_files(afile, skip=args.skip)
         if not file_obs_data:
             print("INFO: non-nominal file skipping")
             continue
         if obs_data:
-            concat_obs_dict(obs_data, file_obs_data)
+            if pressure_key in obs_data:
+                if not np.array_equal(obs_data[pressure_key], file_obs_data[pressure_key]):
+                    raise ValueError(
+                        'Inconsistent pressure levels across ozone profile input files: '
+                        f'{obs_data[pressure_key]} vs {file_obs_data[pressure_key]}')
+                # Keep pressure out of concat_obs_dict (same idea as irs_2ioda).
+                pressure = obs_data.pop(pressure_key)
+                file_obs_data.pop(pressure_key)
+                concat_obs_dict(obs_data, file_obs_data)
+                obs_data[pressure_key] = pressure
+            else:
+                concat_obs_dict(obs_data, file_obs_data)
         else:
             obs_data = file_obs_data
 
@@ -106,6 +122,11 @@ def main(args):
     if has_ozoneProfile:
         nvertice_int = np.array(len(obs_data[('pressure', metaDataName)]), dtype='int64')
         nvertice = nvertice_int.item()
+        # concat_obs_dict uses np.append without an axis, which flattens the
+        # (Location, Pressure) ozoneProfile arrays. Restore that shape so
+        # the IODA writer receives Location-major (nlocs, nvertice) data.
+        for k in [('ozoneProfile', obsValName), ('ozoneProfile', 'ObsError'), ('ozoneProfile', 'PreQC')]:
+            obs_data[k] = np.reshape(obs_data[k], (nlocs, nvertice))
     else:
         global locationKeyList  # globals, globals everywhere
         locationKeyList = [item for item in locationKeyList if item[0] != 'pressure']
