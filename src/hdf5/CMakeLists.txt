@@ -10,6 +10,7 @@ list(APPEND scripts
   read_cloudsat.py
   read_dpr_gpm.py
   ssmis_upp_2ioda.py
+  tio_tms_2ioda.py
   tropics_2ioda.py
   wsfm_2ioda.py
 )
