@@ -1267,6 +1267,8 @@ subroutine calc_sensor_view_angle(name_inst, ifov, view_angle, fovn)
    integer(i_kind),  intent(in), optional :: fovn ! CrIS field of view number 1-9 within a field of regard
 
    real(r_kind), parameter :: deg2rad = 3.14159265358979_r_kind/180.0_r_kind
+   ! CrIS FOV geometry: values from GSI's read_cris.f90 (NOAA-EMC/GSI eb73146ef),
+   ! also used in bufr-query's SensorScanAngleVariable.cpp
    ! CrIS: distance (radians) and direction (radians, reference FOR=1) of each FOV from the FOR centre
    real(r_kind), parameter :: cris_fov_dist(9) = (/ 2.71510e-2_r_kind, 1.91986e-2_r_kind, 2.71510e-2_r_kind, &
                                                     1.91986e-2_r_kind, 0.0_r_kind,        1.91986e-2_r_kind, &
