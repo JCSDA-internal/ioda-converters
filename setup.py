@@ -6,7 +6,7 @@ import setuptools
 
 setuptools.setup(
     name='ioda-converters',
-    version='1.0.0',
+    version='1.1.0',
     author='JCSDA',
     description='IODA Converters',
     url='https://github.com/JCSDA-internal/ioda-converters',
