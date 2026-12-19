@@ -85,13 +85,29 @@ def main(args):
 #           else:
 #               obs_data = file_obs_data
 
+    # pressure is Pressure-dimension metadata (not per-Location).
+    # concat_obs_dict appends every key, which would duplicate the pressure levels
+    # and leave DimDict['Pressure'] inconsistent with ozoneProfile.
+    pressure_key = ('pressure', metaDataName)
+
     for afile in input_files:
         file_obs_data = get_data_from_files(afile, skip=args.skip)
         if not file_obs_data:
             print("INFO: non-nominal file skipping")
             continue
         if obs_data:
-            concat_obs_dict(obs_data, file_obs_data)
+            if pressure_key in obs_data:
+                if not np.array_equal(obs_data[pressure_key], file_obs_data[pressure_key]):
+                    raise ValueError(
+                        'Inconsistent pressure levels across ozone profile input files: '
+                        f'{obs_data[pressure_key]} vs {file_obs_data[pressure_key]}')
+                # Keep pressure out of concat_obs_dict (same idea as irs_2ioda).
+                pressure = obs_data.pop(pressure_key)
+                file_obs_data.pop(pressure_key)
+                concat_obs_dict(obs_data, file_obs_data)
+                obs_data[pressure_key] = pressure
+            else:
+                concat_obs_dict(obs_data, file_obs_data)
         else:
             obs_data = file_obs_data
 
@@ -106,6 +122,11 @@ def main(args):
     if has_ozoneProfile:
         nvertice_int = np.array(len(obs_data[('pressure', metaDataName)]), dtype='int64')
         nvertice = nvertice_int.item()
+        # concat_obs_dict uses np.append without an axis, which flattens the
+        # (Location, Pressure) ozoneProfile arrays. Restore that shape so
+        # the IODA writer receives Location-major (nlocs, nvertice) data.
+        for k in [('ozoneProfile', obsValName), ('ozoneProfile', 'ObsError'), ('ozoneProfile', 'PreQC')]:
+            obs_data[k] = np.reshape(obs_data[k], (nlocs, nvertice))
     else:
         global locationKeyList  # globals, globals everywhere
         locationKeyList = [item for item in locationKeyList if item[0] != 'pressure']
@@ -252,6 +273,9 @@ def get_np_data(f, obs_data, skip=1):
         )
         obs_data[(k, obsValName)][qc_array] = float_missing_value
 
+    # keep only locations with a total column (requires a complete profile)
+    obs_data = remove_missing_locations(obs_data)
+
     return obs_data
 
 
@@ -263,8 +287,6 @@ def get_tc_data(f, obs_data, skip=1):
     dataset_float_fill = f['Latitude'].fillvalue
     dataset_int_fill = f['ErrorFlag'].fillvalue
     dataset_mask_2d = f['Latitude'][:, :] != f['Latitude'].fillvalue
-    # these locations coincide with ErrFlag8
-    qc_mask = f['ColumnAmountO3'][dataset_mask_2d] != f['ColumnAmountO3'].fillvalue
 
     # dimensions
     nIFOV = np.shape(f['nIFOV'])[0]
@@ -311,6 +333,22 @@ def get_tc_data(f, obs_data, skip=1):
     )
     obs_data[(k, obsValName)][qc_array] = float_missing_value
 
+    # keep only locations with a total column; the missing values coincide with ErrorFlag=8
+    obs_data = remove_missing_locations(obs_data)
+
+    return obs_data
+
+
+def remove_missing_locations(obs_data, k='ozoneColumn'):
+    # remove locations without a valid latitude or a valid total column
+    keep = (
+        (obs_data[('latitude', metaDataName)] != float_missing_value)
+        & (obs_data[(k, obsValName)] != float_missing_value)
+    )
+    for key in obs_data:
+        # pressure is the profile's vertical coordinate, not a per-location value
+        if key != ('pressure', metaDataName):
+            obs_data[key] = obs_data[key][keep]
     return obs_data
 
 
@@ -339,7 +377,7 @@ def get_WMO_satellite_ID(filename):
         WMO_sat_ID = SNPP_WMO_sat_ID
     elif 'J1' in afile or 'j01' in afile or 'J01' in afile:
         WMO_sat_ID = NOAA20_WMO_sat_ID
-    elif 'J2' in afile or 'j02' in afile or 'J02' in afile:
+    elif 'J2' in afile or 'j02' in afile or 'J02' in afile or 'NOAA21' in afile:
         WMO_sat_ID = NOAA21_WMO_sat_ID
     else:
         WMO_sat_ID = -1
@@ -378,9 +416,9 @@ def get_obs_total(f, k="O3FINAL", itime=0):
     # sum for instance the Ozone final profiles to a single value over locations
     # assumed dimension is (locations, times, vertice)
     obs_value_column = np.array(f[k][:, itime, :], dtype=ioda_float_type)
-    masked_data = np.ma.masked_equal(obs_value_column, f[k].fillvalue)
-    # Sum over the dimensions
-    obs_value_total = np.sum(masked_data, axis=1)
+    # an incomplete profile (fill value or NaN in any layer) gives NaN, which is then set to missing
+    obs_value_column[obs_value_column == f[k].fillvalue] = np.nan
+    obs_value_total = np.sum(obs_value_column, axis=1)
     return obs_value_total
 
 
