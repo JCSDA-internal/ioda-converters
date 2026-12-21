@@ -202,3 +202,28 @@ Where   input_file_paths - A list of the absolute paths to all 16 ABI channels f
         include_rf - Boolean value indicating whether to create the reflectance factor output data file: False (default)
         resolution - The resolution in km: 2 (default), 4, 8, 16, 32, 64
 ```
+
+## TMS
+
+`tio_tms_2ioda.py` converts Tomorrow.io TMS and TROPICS Level 1 granules to IODA. It reads the HDF5 granules with `h5py` and writes one IODA file with `pyioda`. It needs `numpy`, `h5py`, and `pyioda`. Orbital-element fields also need [Skyfield](https://rhodesmill.org/skyfield/). Without Skyfield those fields are still written, and filled with missing values. V02-00 L1B-TB granules carry their own eclipse timing, and the converter uses that instead of Skyfield.
+
+```
+Usage: tio_tms_2ioda.py --input INPUT [INPUT ...] --output OUTPUT
+                        [--use-tles | --no-use-tles] [--tle-dir TLE_DIR]
+                        [--version]
+```
+
+`--input` (`-i`) is one or more granules. They are concatenated in the order given, and every file must be the same satellite, product, and product version. A mismatch stops the conversion and no output is written. `--output` (`-o`) is the IODA file path. The converter does not subset a granule to a time window; use IODA and UFO time-window filtering for that.
+
+Supported products and versions:
+
+| Product | Versions |
+| --- | --- |
+| TMS L1B-TB | V00-06, V00-07, V01-00, V02-00 |
+| TMS L1B-TBR | V00-06, V00-07, V01-00, V01-01 |
+| TMS L1C-TC | V00-03 |
+| TROPICS L1B | V05-02 |
+
+Any other version is refused. V2 placeholder granules that cover a data gap and contain no scans or spots are skipped with a warning. The conversion fails only when every input is a placeholder.
+
+When Skyfield is importable, orbital elements are encoded by default. Specify `--no-use-tles` to leave those fields missing. Skyfield needs two-line elements for a time range near the granule timestamps. `--tle-dir` is that directory; if omitted, the converter looks in the current directory. `--version` prints the converter version and where Python, numpy, h5py, and pyioda were loaded from.

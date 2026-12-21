@@ -123,6 +123,11 @@ list( APPEND test_input
   testinput/gfs.231010.t00z.syndata.tcvitals.txt
   testinput/caliop_l2_APro.hdf
   testinput/gold_tdisk_test.nc
+  testinput/tio_tms_1b-tb_v00-06.nc
+  testinput/tio_tms_1b-tbr_v00-06.nc
+  testinput/tio_tms_1c-tc_v00-03.nc
+  testinput/tio_tms_1b-tb_v01-00.nc
+  testinput/tio_tms_tropics_v05-02.nc
 )
 
 list( APPEND test_output
@@ -234,6 +239,11 @@ list( APPEND test_output
   testoutput/tcp_obs_2023101000.nc4
   testoutput/caliop_l2_APro.nc4
   testoutput/gold_tdisk_test.nc4
+  testoutput/tio_tms_1b-tb_v00-06.nc4
+  testoutput/tio_tms_1b-tbr_v00-06.nc4
+  testoutput/tio_tms_1c-tc_v00-03.nc4
+  testoutput/tio_tms_1b-tb_v01-00.nc4
+  testoutput/tio_tms_tropics_v05-02.nc4
 )
 
 if( iodaconv_gnssro_ENABLED )
@@ -1099,6 +1109,66 @@ ecbuild_add_test( TARGET  test_iodaconv_tropics
                   -o testrun/20220216T00Z_PT3H_tms_tropics-01.nc4
                   -d 2022021600"
                   20220216T00Z_PT3H_tms_tropics-01.nc4 ${IODA_CONV_COMP_TOL})
+
+ecbuild_add_test( TARGET  test_iodaconv_tio_tms_1b-tb_v00-06
+                  TYPE    SCRIPT
+                  ENVIRONMENT "PYTHONPATH=${IODACONV_PYTHONPATH}"
+                  COMMAND bash
+                  ARGS    ${CMAKE_BINARY_DIR}/bin/iodaconv_comp.sh
+                          netcdf
+                  "${CMAKE_BINARY_DIR}/bin/tio_tms_2ioda.py
+                  --no-use-tles
+                  -i testinput/tio_tms_1b-tb_v00-06.nc
+                  -o testrun/tio_tms_1b-tb_v00-06.nc4"
+                  tio_tms_1b-tb_v00-06.nc4 ${IODA_CONV_COMP_TOL})
+
+ecbuild_add_test( TARGET  test_iodaconv_tio_tms_1b-tbr_v00-06
+                  TYPE    SCRIPT
+                  ENVIRONMENT "PYTHONPATH=${IODACONV_PYTHONPATH}"
+                  COMMAND bash
+                  ARGS    ${CMAKE_BINARY_DIR}/bin/iodaconv_comp.sh
+                          netcdf
+                  "${CMAKE_BINARY_DIR}/bin/tio_tms_2ioda.py
+                  --no-use-tles
+                  -i testinput/tio_tms_1b-tbr_v00-06.nc
+                  -o testrun/tio_tms_1b-tbr_v00-06.nc4"
+                  tio_tms_1b-tbr_v00-06.nc4 ${IODA_CONV_COMP_TOL})
+
+ecbuild_add_test( TARGET  test_iodaconv_tio_tms_1c-tc_v00-03
+                  TYPE    SCRIPT
+                  ENVIRONMENT "PYTHONPATH=${IODACONV_PYTHONPATH}"
+                  COMMAND bash
+                  ARGS    ${CMAKE_BINARY_DIR}/bin/iodaconv_comp.sh
+                          netcdf
+                  "${CMAKE_BINARY_DIR}/bin/tio_tms_2ioda.py
+                  --no-use-tles
+                  -i testinput/tio_tms_1c-tc_v00-03.nc
+                  -o testrun/tio_tms_1c-tc_v00-03.nc4"
+                  tio_tms_1c-tc_v00-03.nc4 ${IODA_CONV_COMP_TOL})
+
+ecbuild_add_test( TARGET  test_iodaconv_tio_tms_1b-tb_v01-00
+                  TYPE    SCRIPT
+                  ENVIRONMENT "PYTHONPATH=${IODACONV_PYTHONPATH}"
+                  COMMAND bash
+                  ARGS    ${CMAKE_BINARY_DIR}/bin/iodaconv_comp.sh
+                          netcdf
+                  "${CMAKE_BINARY_DIR}/bin/tio_tms_2ioda.py
+                  --no-use-tles
+                  -i testinput/tio_tms_1b-tb_v01-00.nc
+                  -o testrun/tio_tms_1b-tb_v01-00.nc4"
+                  tio_tms_1b-tb_v01-00.nc4 ${IODA_CONV_COMP_TOL})
+
+ecbuild_add_test( TARGET  test_iodaconv_tio_tms_tropics_v05-02
+                  TYPE    SCRIPT
+                  ENVIRONMENT "PYTHONPATH=${IODACONV_PYTHONPATH}"
+                  COMMAND bash
+                  ARGS    ${CMAKE_BINARY_DIR}/bin/iodaconv_comp.sh
+                          netcdf
+                  "${CMAKE_BINARY_DIR}/bin/tio_tms_2ioda.py
+                  --no-use-tles
+                  -i testinput/tio_tms_tropics_v05-02.nc
+                  -o testrun/tio_tms_tropics_v05-02.nc4"
+                  tio_tms_tropics_v05-02.nc4 ${IODA_CONV_COMP_TOL})
 
 ecbuild_add_test( TARGET  test_iodaconv_amsr2_gcom-w1
                   TYPE    SCRIPT
