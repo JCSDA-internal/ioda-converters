@@ -4,9 +4,7 @@
 Convert ionosonde ascii (GIRO EDP) files to IODA, keeping only the F2-layer
 peak parameters (hmF2, foF2, nmF2 and their uncertainties) as ObsValues.
 
-Input format is the same as for ionosonde_ascii2ioda.py.  Unlike that
-converter, the electron density and critical frequency profiles are not
-written; each profile header becomes a single location.
+Input format is the same as for ionosonde_ascii2ioda.py
 """
 
 import sys
