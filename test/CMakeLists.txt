@@ -182,6 +182,7 @@ list( APPEND test_output
   testoutput/singleob.nc
   testoutput/ghcn_snod_20200228.nc
   testoutput/ionosonde_edp_20201003T203000Z.nc4
+  testoutput/ionosonde_anchor_20201003T203000Z.nc4
   testoutput/smap_ssm.nc
   testoutput/smap_nrt_ssm.nc
   testoutput/smos_ssm.nc
@@ -2629,6 +2630,17 @@ ecbuild_add_test( TARGET  test_${PROJECT_NAME}_ionosonde_edp
                             -i testinput/AL945_2020277203000.EDP
                             -o testrun/ionosonde_edp_20201003T203000Z.nc4"
                             ionosonde_edp_20201003T203000Z.nc4 ${IODA_CONV_COMP_TOL})
+
+ecbuild_add_test( TARGET  test_${PROJECT_NAME}_ionosonde_anchor
+                    TYPE    SCRIPT
+                    ENVIRONMENT "PYTHONPATH=${IODACONV_PYTHONPATH}"
+                    COMMAND bash
+                    ARGS    ${CMAKE_BINARY_DIR}/bin/iodaconv_comp.sh
+                            netcdf
+                            "${Python3_EXECUTABLE} ${CMAKE_BINARY_DIR}/bin/ionosonde_ascii2ioda_anchor.py
+                            -i testinput/AL945_2020277203000.EDP
+                            -o testrun/ionosonde_anchor_20201003T203000Z.nc4"
+                            ionosonde_anchor_20201003T203000Z.nc4 ${IODA_CONV_COMP_TOL})
 
 ecbuild_add_test( TARGET  test_${PROJECT_NAME}_saber_timed_v2_0
                     TYPE    SCRIPT

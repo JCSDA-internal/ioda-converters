@@ -7,6 +7,7 @@ list(APPEND programs
   gnss_tec_ground_based.py
   gold_tdisk2ioda.py
   ionosonde_ascii2ioda.py
+  ionosonde_ascii2ioda_anchor.py
   saber_nitricoxideCooling_netcdf2ioda.py
 )
 
