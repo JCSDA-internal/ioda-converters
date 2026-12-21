@@ -104,8 +104,11 @@ def main(args):
     for tb_key in (('brightnessTemperature', 'ObsValue'),
                    ('brightnessTemperature', 'ObsError'),
                    ('brightnessTemperature', 'PreQC')):
-        if tb_key in obs_data and np.size(obs_data[tb_key]) == nlocs * nchans:
-            obs_data[tb_key] = np.reshape(obs_data[tb_key], (nlocs, nchans))
+        size = np.size(obs_data[tb_key])
+        if size != nlocs * nchans:
+            raise ValueError(
+                f'{tb_key}: {size} values, expected nlocs*nchans = {nlocs}*{nchans}')
+        obs_data[tb_key] = np.reshape(obs_data[tb_key], (nlocs, nchans))
 
     # prepare global attributes we want to output in the file,
     # in addition to the ones already loaded in from the input file
